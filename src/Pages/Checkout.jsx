@@ -8,6 +8,7 @@ import Navbor from "../HomeComponents/Navbor.jsx";
 import CheckoutForm from "../CheckoutComponent/CheckoutForm.jsx";
 import OrderSummary from "../CheckoutComponent/OrderSummary.jsx";
 import OrderSuccess from "../CheckoutComponent/OrderSuccess.jsx";
+import { CheckoutPageSkeleton } from "../Components/Skeletons";
 import Footer from "./Footer.jsx";
 
 const Checkout = () => {
@@ -77,11 +78,7 @@ const Checkout = () => {
 
   // Cart database se load ho rahi hai (refresh par "empty" na dikhe)
   if (cartLoading && !placed) {
-    return (
-      <div className="min-h-screen grid place-items-center bg-gray-50 px-4 text-center text-xs sm:text-sm text-slate-500">
-        Loading your cart...
-      </div>
-    );
+    return <CheckoutPageSkeleton />;
   }
 
   // Cart khali

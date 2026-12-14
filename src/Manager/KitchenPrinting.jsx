@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { get, set } from "idb-keyval";
 import {
   ChefHat,
@@ -283,35 +284,40 @@ export default function KitchenPrinting() {
       <style>{`
         @page {
           size: 80mm auto;
-          margin: 3mm;
+          margin: 0;
         }
 
         @media print {
-          body * {
-            visibility: hidden !important;
+          html, body {
+            width: 80mm !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+            overflow: visible !important;
           }
 
-          .print-ticket,
-          .print-ticket * {
-            visibility: visible !important;
+          /* Ticket ke ilawa poora app hide */
+          body > *:not(.print-ticket) {
+            display: none !important;
           }
 
           .print-ticket {
             display: block !important;
-            position: absolute !important;
-            top: 0 !important;
-            left: 0 !important;
-            width: 74mm !important;
-            padding: 0 !important;
-            margin: 0 !important;
+            position: static !important;
+            width: 72mm !important;
+            margin: 0 auto !important;
+            padding: 2mm 0 !important;
           }
 
           .ticket-card {
             border: 0 !important;
+            border-radius: 0 !important;
             box-shadow: none !important;
             padding: 0 !important;
             width: 100% !important;
             font-size: 12px !important;
+            break-inside: avoid;
           }
         }
       `}</style>
@@ -532,11 +538,13 @@ export default function KitchenPrinting() {
         )}
       </div>
 
-      {printSnapshot && (
-        <div className="print-ticket hidden">
-          <TicketCard order={printSnapshot} variant={mode} />
-        </div>
-      )}
+      {printSnapshot &&
+        createPortal(
+          <div className="print-ticket hidden">
+            <TicketCard order={printSnapshot} variant={mode} />
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

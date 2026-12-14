@@ -309,6 +309,7 @@ export default function OrdersManagement() {
         onPaymentChange={onPaymentChange}
         statusOptions={ORDER_STATUS_OPTIONS}
         emptyMessage="No orders match this search."
+        highlightPending
       />
 
       <OrderDetailsModal

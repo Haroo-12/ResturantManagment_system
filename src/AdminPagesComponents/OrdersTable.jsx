@@ -10,6 +10,7 @@ export default function OrdersTable({
   showSource = true,
   emptyMessage = "No orders match the current filters.",
   statusOptions = [],
+  highlightPending = false,
 }) {
   if (!orders.length) {
     return (
@@ -38,7 +39,14 @@ export default function OrdersTable({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {orders.map((order) => (
-              <tr key={order.id} className="hover:bg-slate-50/80">
+              <tr
+                key={order.id}
+                className={
+                  highlightPending && order.status === "pending"
+                    ? "bg-red-100/70 hover:bg-red-100"
+                    : "hover:bg-slate-50/80"
+                }
+              >
                 <td className="px-4 py-3">
                   <p className="font-semibold text-slate-900">{order.id}</p>
                   <p className="text-xs text-slate-500">{order.createdAt}</p>

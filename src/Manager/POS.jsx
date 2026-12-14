@@ -385,7 +385,7 @@ export default function POS({ items = [], orders = [], onCheckout }) {
       ? keepOpen
         ? existing?.status || "confirmed"
         : "completed"
-      : existing?.status || "confirmed";
+      : existing?.status || "pending";
 
     const order = {
       ...(existing || {}),
@@ -619,7 +619,7 @@ export default function POS({ items = [], orders = [], onCheckout }) {
               No products match your search. Try another name or category.
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-4">
+            <div className="grid max-h-[70vh] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 2xl:grid-cols-4">
               {filtered.map((item) => {
                 const inCart = cartQty.get(String(item.id)) || 0;
 
