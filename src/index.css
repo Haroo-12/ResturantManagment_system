@@ -34,3 +34,41 @@
   animation: cartFloat 3.5s ease-in-out infinite;
   will-change: transform;
 }
+@page {
+  size: 80mm auto;
+  margin: 0;
+}
+
+@media print {
+  html, body {
+    width: 80mm !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
+  }
+
+  /* Ticket ke ilawa body ke baqi sab children hide (poora app) */
+  body > *:not(.print-ticket) {
+    display: none !important;
+  }
+
+  .print-ticket {
+    display: block !important;
+    position: static !important;
+    width: 72mm !important;
+    margin: 0 auto !important;
+    padding: 2mm 0 !important;
+  }
+
+  .ticket-card {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    width: 100% !important;
+    font-size: 12px !important;
+    break-inside: avoid;
+  }
+}
