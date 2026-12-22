@@ -5,6 +5,10 @@ import Modal from "../AdminPagesComponents/Modal";
 import { formatPKR } from "../Arrays/Mockdata";
 import { getDailyClosingsHistory } from "../Logic/dailyClosing.js";
 
+// Total Cost = Sales - Profit (dono Day Close ke waqt save hote hain)
+const getTotalCost = (closing) =>
+  Math.max(0, Number(closing.total_sales || 0) - Number(closing.total_profit || 0));
+
 export default function DailyClosingHistory() {
   const [records, setRecords] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -52,9 +56,8 @@ export default function DailyClosingHistory() {
                   <th className="px-4 py-3 text-left font-semibold">Date</th>
                   <th className="px-4 py-3 text-left font-semibold">Orders</th>
                   <th className="px-4 py-3 text-left font-semibold">Sales</th>
-                  <th className="px-4 py-3 text-left font-semibold">Cash</th>
-                  <th className="px-4 py-3 text-left font-semibold">Card</th>
-                  <th className="px-4 py-3 text-left font-semibold">Online</th>
+                  <th className="px-4 py-3 text-left font-semibold">Total Cost</th>
+                  <th className="px-4 py-3 text-left font-semibold">Profit</th>
                   <th className="px-4 py-3 text-left font-semibold">Variance</th>
                   <th className="px-4 py-3 text-left font-semibold">Status</th>
                   <th className="px-4 py-3 text-right font-semibold">Details</th>
@@ -69,9 +72,8 @@ export default function DailyClosingHistory() {
                     </td>
                     <td className="px-4 py-3">{row.total_orders}</td>
                     <td className="px-4 py-3 font-medium">{formatPKR(row.total_sales)}</td>
-                    <td className="px-4 py-3">{formatPKR(row.cash_sales)}</td>
-                    <td className="px-4 py-3">{formatPKR(row.card_sales)}</td>
-                    <td className="px-4 py-3">{formatPKR(row.online_sales)}</td>
+                    <td className="px-4 py-3">{formatPKR(getTotalCost(row))}</td>
+                    <td className="px-4 py-3 font-medium text-emerald-700">{formatPKR(row.total_profit || 0)}</td>
                     <td className={`px-4 py-3 ${row.difference === 0 ? "text-emerald-700" : "text-[#dc2626]"}`}>
                       {formatPKR(row.difference)}
                     </td>
@@ -125,6 +127,10 @@ export default function DailyClosingHistory() {
             <div>
               <dt className="text-slate-500">Total Sales</dt>
               <dd className="font-medium text-slate-900">{formatPKR(selected.total_sales)}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Total Cost</dt>
+              <dd className="font-medium text-slate-900">{formatPKR(getTotalCost(selected))}</dd>
             </div>
             <div>
               <dt className="text-slate-500">Total Profit</dt>
