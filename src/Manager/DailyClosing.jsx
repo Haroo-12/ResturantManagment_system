@@ -2,7 +2,7 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import PageHeader from "../AdminPagesComponents/PageHeader";
 import StatsCard from "../AdminPagesComponents/StatsCard";
 import Modal from "../AdminPagesComponents/Modal";
-import { Banknote, Wallet, ChevronLeft, ChevronRight, TrendingUp } from "lucide-react";
+import { Wallet, ChevronLeft, ChevronRight, TrendingUp, Receipt } from "lucide-react";
 import { formatPKR } from "../Arrays/Mockdata";
 import useOrders from "../Logic/useOrders.js";
 import {
@@ -12,7 +12,20 @@ import {
   getDailyClosingsHistory,
   getMenuCosts,
   dayFromDate,
+  PROFIT_STATUSES,
 } from "../Logic/dailyClosing.js";
+
+// Total cost = item cost x qty. Wahi orders ginta hai jo Gross Profit mein gine jate hain.
+const calculateTotalCost = (orders, costMap) =>
+  (orders || [])
+    .filter((order) => PROFIT_STATUSES.includes(order.status))
+    .flatMap((order) => order.order_items || order.items || [])
+    .reduce((sum, item) => {
+      const menuCost =
+        item.menu_item_id != null ? costMap?.get(String(item.menu_item_id)) : undefined;
+      const cost = Number(item.cost_price ?? menuCost ?? item.cost ?? 0);
+      return sum + (cost || 0) * Number(item.qty || 0);
+    }, 0);
 
 export default function DailyClosing() {
   const { orders: rows, refresh } = useOrders();
@@ -107,6 +120,9 @@ export default function DailyClosing() {
       expectedCash: s.cashSales - Number(expenses || 0),
     };
   }, [dayInfo, viewMode, selectedClosing, closed, expenses, menuCosts]);
+
+  // Aaj (current business day) ki total cost
+  const totalCost = calculateTotalCost(dayInfo?.orders, menuCosts);
 
   const difference = Number(actualCash || 0) - live.expectedCash;
 
@@ -239,7 +255,9 @@ export default function DailyClosing() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatsCard title="Business day sales" value={formatPKR(live.sales || 0)} icon={Wallet} />
-        <StatsCard title="Cash collected" value={formatPKR(live.cash || 0)} icon={Banknote} tone="emerald" />
+        {viewMode === "current" && (
+          <StatsCard title="Total Cost" value={formatPKR(totalCost)} icon={Receipt} />
+        )}
         <StatsCard title="Gross Profit" value={formatPKR(live.profit || 0)} icon={TrendingUp} tone="emerald" />
       </div>
 

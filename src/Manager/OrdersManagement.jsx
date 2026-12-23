@@ -9,7 +9,7 @@ import useOrders, {
 } from "../Logic/useOrders.js";
 import { get, update } from "idb-keyval";
 import { POS_ORDERS, POS_EVENT, startAutoSync } from "../Logic/posSync.js";
-import { getOrdersForCurrentBusinessDay } from "../Logic/dailyClosing.js";
+import { getOrdersForCurrentBusinessDay, getLastClosing } from "../Logic/dailyClosing.js";
 
 // Is status par order automatically "paid" ho jata hai.
 // "confirmed" ya "delivered" likho, ya null likho to auto-paid band.
@@ -38,12 +38,15 @@ export default function OrdersManagement() {
   const [source, setSource] = useState("all");
   const [selected, setSelected] = useState(null);
   const [actionError, setActionError] = useState("");
+  const [lastClosedAt, setLastClosedAt] = useState(null);
 
   // Load current business day orders (after last closing)
   useEffect(() => {
     const loadCurrentBusinessDayOrders = async () => {
       try {
-        const businessOrders = await getOrdersForCurrentBusinessDay();
+        const last = await getLastClosing();
+        setLastClosedAt(last?.closed_at || null);
+        const businessOrders = await getOrdersForCurrentBusinessDay(last);
         setCurrentBusinessDayOrders(businessOrders);
       } catch (err) {
         console.error("Error loading current business day orders:", err);
@@ -81,10 +84,20 @@ export default function OrdersManagement() {
 
   // Only show local POS orders that have NOT synced to Supabase.
   // Synced POS orders are removed from IndexedDB and already included in websiteOrders from Supabase.
+  // Open table bills saved before the last Day Close are hidden.
   const unsyncedPosOrders = useMemo(
     () =>
       localOrders
-        .filter((order) => !order.supabaseId && !order.itemsSynced)
+        .filter(
+          (order) =>
+            !order.supabaseId &&
+            !order.itemsSynced &&
+            !(
+              order.billOpen === true &&
+              lastClosedAt &&
+              new Date(order.createdAt) <= new Date(lastClosedAt)
+            )
+        )
         .map((order) => ({
           ...order,
           dbId: null,
@@ -104,7 +117,7 @@ export default function OrdersManagement() {
             qty: Number(item.qty || 0),
           })),
         })),
-    [localOrders]
+    [localOrders, lastClosedAt]
   );
 
   // Filter website orders to show only current business day orders
