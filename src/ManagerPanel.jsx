@@ -26,6 +26,17 @@ import {
   menuItems,
 } from "./Arrays/Mockdata";
 
+const ACTIVE_TABLE_KEY = "tm-active-table-context";
+
+const readActiveTableContext = () => {
+  try {
+    const saved = sessionStorage.getItem(ACTIVE_TABLE_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+};
+
 const navItems = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "orders", label: "Orders Management", icon: ClipboardList },
@@ -42,11 +53,25 @@ export default function ManagerPanel() {
   const [orders, setOrders] = useState(() => cloneData(enrichedOrders));
   const [menu] = useState(() => cloneData(menuItems));
   const [people] = useState(() => cloneData(customers));
-  const [activeTableContext, setActiveTableContext] = useState(null);
+  const [activeTableContext, setActiveTableContext] = useState(readActiveTableContext);
 
   const handleOpenTableOrder = (context) => {
     setActiveTableContext(context);
+    try {
+      sessionStorage.setItem(ACTIVE_TABLE_KEY, JSON.stringify(context));
+    } catch {
+      // Ignore storage quota/privacy errors
+    }
     setPage("pos");
+  };
+
+  const handleSessionClosed = () => {
+    setActiveTableContext(null);
+    try {
+      sessionStorage.removeItem(ACTIVE_TABLE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const titles = useMemo(
@@ -126,7 +151,7 @@ export default function ManagerPanel() {
               onCheckout={checkout}
               tableContext={activeTableContext}
               onOpenTableManagement={() => setPage("tables")}
-              onSessionClosed={() => setActiveTableContext(null)}
+              onSessionClosed={handleSessionClosed}
             />
           ) : null}
           {page === "kitchen" ? <KitchenPrinting orders={orders} /> : null}

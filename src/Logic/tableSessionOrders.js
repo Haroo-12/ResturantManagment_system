@@ -1,6 +1,43 @@
 import { supabase } from "../supabas.js";
 
 /**
+ * Formats a dynamic floor + table label, e.g. "Ground Floor — T-01".
+ */
+export function formatTableLabel(floorName, tableName) {
+  const floor = String(floorName || "").trim();
+  const table = String(tableName || "").trim();
+  if (floor && table) return `${floor} — ${table}`;
+  return table || floor || "";
+}
+
+/**
+ * Formats a numeric KOT sequence as a zero-padded ticket label, e.g. "001".
+ */
+export function formatKotNumber(kotNumber) {
+  if (kotNumber == null || kotNumber === "") return "";
+  return String(kotNumber).padStart(3, "0");
+}
+
+/**
+ * Batch-fetches existing KOT tickets (with item snapshots) for a list of order IDs.
+ * Used by Kitchen Printing to display exact KOT numbers and per-KOT items without
+ * creating duplicate tickets.
+ */
+export async function fetchKotTicketsForOrders(orderIds) {
+  const ids = (orderIds || []).filter((id) => id != null && id !== "");
+  if (!ids.length) return [];
+
+  const { data, error } = await supabase
+    .from("kot_tickets")
+    .select("id, table_session_id, order_id, kot_number, created_at, kot_ticket_items(id, kot_ticket_id, order_item_id, quantity)")
+    .in("order_id", ids)
+    .order("kot_number", { ascending: true });
+
+  if (error) throw error;
+  return data || [];
+}
+
+/**
  * Fetches all orders (with order_items) linked to a table session,
  * ordered chronologically so KOT/receipt ordering is deterministic.
  */
@@ -204,9 +241,10 @@ export async function submitSessionOrderAndKot({
 
   const now = new Date().toISOString();
   const dbPaymentMethod = paymentMethod === "online" ? "online" : "cod";
-  const tableLabel = tableContext.floorName
-    ? `${tableContext.floorName} · ${tableContext.tableName}`
-    : tableContext.tableName;
+  const tableLabel = formatTableLabel(
+    tableContext.floorName,
+    tableContext.tableName
+  );
 
   // 1) Create a NEW order row linked to the SAME active table_session_id.
   const { data: order, error: orderError } = await supabase

@@ -1,4 +1,51 @@
+import { get, set } from "idb-keyval";
 import { supabase } from "../supabas.js";
+
+const FLOORS_CACHE = "tm-floors-cache";
+const TABLES_CACHE = "tm-tables-cache";
+const ACTIVE_SESSIONS_CACHE = "tm-active-sessions-cache";
+
+/**
+ * Reads cached floors, tables, and active sessions from IndexedDB
+ * (same idb-keyval pattern as POS menu caching).
+ */
+export async function readCachedTableManagementData() {
+  try {
+    const [floors, tables, activeSessions] = await Promise.all([
+      get(FLOORS_CACHE),
+      get(TABLES_CACHE),
+      get(ACTIVE_SESSIONS_CACHE),
+    ]);
+
+    return {
+      floors: Array.isArray(floors) ? floors : [],
+      tables: Array.isArray(tables) ? tables : [],
+      activeSessions: Array.isArray(activeSessions) ? activeSessions : [],
+    };
+  } catch (error) {
+    console.error("Could not read cached table management data:", error);
+    return { floors: [], tables: [], activeSessions: [] };
+  }
+}
+
+/**
+ * Saves the latest Supabase snapshot into IndexedDB for instant reload/offline view.
+ */
+export async function writeCachedTableManagementData({
+  floors = [],
+  tables = [],
+  activeSessions = [],
+}) {
+  try {
+    await Promise.all([
+      set(FLOORS_CACHE, floors),
+      set(TABLES_CACHE, tables),
+      set(ACTIVE_SESSIONS_CACHE, activeSessions),
+    ]);
+  } catch (error) {
+    console.error("Could not cache table management data:", error);
+  }
+}
 
 /**
  * Fetches all floors ordered by creation time then name.
@@ -54,7 +101,9 @@ export async function fetchTableManagementData() {
     fetchActiveSessions(),
   ]);
 
-  return { floors, tables, activeSessions };
+  const snapshot = { floors, tables, activeSessions };
+  await writeCachedTableManagementData(snapshot);
+  return snapshot;
 }
 
 /**

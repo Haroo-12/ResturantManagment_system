@@ -197,6 +197,13 @@ export const toUiOrderType = (row, isPosOrder) => {
   return String(rawType).toLowerCase();
 };
 
+export const extractPosTableLabel = (instructions, isPosOrder) => {
+  if (!isPosOrder || !instructions) return "";
+  const match = String(instructions).match(/^\[POS\]\s*[a-zA-Z-]+\s*·\s*(.+)$/i);
+  if (!match || !match[1]) return "";
+  return match[1].trim().replace(/\s*·\s*/g, " — ");
+};
+
 export const toUiOrder = (row) => {
   const isPosOrder = row.customer_title === "POS";
 
@@ -218,6 +225,7 @@ export const toUiOrder = (row) => {
     paymentStatus:
       row.payment_status || (row.payment_method === "cod" ? "unpaid" : "pending"),
     type: toUiOrderType(row, isPosOrder),
+    table: extractPosTableLabel(row.instructions, isPosOrder),
     tableSessionId: row.table_session_id || null,
     createdAt: row.created_at
       ? new Date(row.created_at).toLocaleString()

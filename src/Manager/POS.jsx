@@ -30,6 +30,9 @@ import {
   aggregateSessionBill,
   closeSessionWithPayment,
   fetchSessionDetails,
+  fetchSessionOrders,
+  formatKotNumber,
+  formatTableLabel,
   submitSessionOrderAndKot,
 } from "../Logic/tableSessionOrders.js";
 
@@ -115,9 +118,7 @@ export default function POS({
   // Active Supabase table session state (from Table Management)
   const activeSessionId = tableContext?.sessionId || null;
   const activeTableLabel = tableContext
-    ? tableContext.floorName
-      ? `${tableContext.floorName} · ${tableContext.tableName}`
-      : tableContext.tableName
+    ? formatTableLabel(tableContext.floorName, tableContext.tableName)
     : "";
   const [sessionOrders, setSessionOrders] = useState([]);
   const [sessionKotTickets, setSessionKotTickets] = useState([]);
@@ -125,7 +126,8 @@ export default function POS({
   const [submitting, setSubmitting] = useState(false);
   const [closingSession, setClosingSession] = useState(false);
   const [printTicketData, setPrintTicketData] = useState(null);
-  const [lastKotData, setLastKotData] = useState(null);
+  const [finalReceiptData, setFinalReceiptData] = useState(null);
+  const [finalReceiptPrinted, setFinalReceiptPrinted] = useState(false);
 
   const loadSessionData = useCallback(async (sessionId) => {
     if (!sessionId || !navigator.onLine) {
@@ -151,13 +153,11 @@ export default function POS({
     const timer = window.setTimeout(() => {
       if (activeSessionId) {
         setOrderType("dine-in");
-        setLastKotData(null);
         setCart([]);
         loadSessionData(activeSessionId);
       } else {
         setSessionOrders([]);
         setSessionKotTickets([]);
-        setLastKotData(null);
       }
     }, 0);
 
@@ -338,43 +338,15 @@ export default function POS({
         window.print();
       } catch (err) {
         console.error("Print dialog failed:", err);
-        setNotice("Print failed, but the order and KOT were safely saved.");
+        setNotice("Print failed. You can retry printing the final receipt.");
       }
     }, 150);
   };
 
-  const printKotSnapshot = (kotPayload) => {
-    if (!kotPayload) return;
-    triggerPrint({
-      variant: "kot",
-      title: "Kitchen Order Ticket",
-      id: `KOT #${kotPayload.kotNumber}`,
-      orderId: `#${kotPayload.orderId}`,
-      tableLabel: activeTableLabel,
-      customerName: kotPayload.customerName || "Guest",
-      createdAt: new Date(kotPayload.createdAt || Date.now()).toLocaleString(),
-      items: kotPayload.items || [],
-    });
-  };
-
-  const printFullSessionReceipt = () => {
-    if (!activeSessionId || sessionBill.items.length === 0) return;
-    triggerPrint({
-      variant: "receipt",
-      title: "Customer Receipt",
-      id: `Session #${shortSessionId(activeSessionId)}`,
-      tableLabel: activeTableLabel,
-      customerName: customerName.trim() || "Guest",
-      createdAt: new Date().toLocaleString(),
-      orderCount: sessionBill.orderCount,
-      items: sessionBill.items,
-      subtotal: sessionBill.subtotal,
-      discount: sessionBill.discount,
-      tax: sessionBill.tax,
-      total: sessionBill.total,
-      paymentMethod,
-      paymentStatus: "unpaid",
-    });
+  const handlePrintFinalReceipt = () => {
+    if (!finalReceiptData || finalReceiptPrinted) return;
+    setFinalReceiptPrinted(true);
+    triggerPrint(finalReceiptData);
   };
 
   // Dine-in with active session -> creates a NEW order + sequential KOT (ONLY new items).
@@ -384,6 +356,7 @@ export default function POS({
 
     // 1) Dine-in with an active Table Management session
     if (orderType === "dine-in") {
+      if (submitting) return;
       if (!activeSessionId) {
         setNotice("Please select a table from Table Management first.");
         setConfirmOpen(false);
@@ -407,6 +380,7 @@ export default function POS({
         });
 
         await loadSessionData(activeSessionId);
+        window.dispatchEvent(new Event(POS_EVENT));
         setConfirmOpen(false);
         setCart([]);
         setDiscount(0);
@@ -414,24 +388,10 @@ export default function POS({
         if (result.kotWarning) {
           setNotice(result.kotWarning);
         } else {
-          const kotPayload = {
-            kotNumber: result.kotTicket.kot_number,
-            orderId: result.order.id,
-            customerName: result.order.customer_name,
-            createdAt: result.kotTicket.created_at,
-            items: result.orderItems.map((row) => ({
-              id: row.id,
-              name: row.item_name,
-              option: row.option_label,
-              qty: Number(row.qty),
-              price: Number(row.unit_price),
-            })),
-          };
-          setLastKotData(kotPayload);
+          const kotLabel = formatKotNumber(result.kotTicket.kot_number);
           setNotice(
-            `Order #${result.order.id} saved and KOT #${result.kotTicket.kot_number} created for ${tableContext.tableName}. Table remains occupied.`
+            `KOT #${kotLabel} saved and sent to Kitchen Printing for ${activeTableLabel} (Order #${result.order.id}).`
           );
-          printKotSnapshot(kotPayload);
         }
       } catch (error) {
         console.error("Failed to submit dine-in order and KOT:", error);
@@ -509,7 +469,11 @@ export default function POS({
   };
 
   const handleCloseTableSession = async () => {
-    if (!activeSessionId) return;
+    if (!activeSessionId || closingSession) return;
+    if (finalReceiptData && finalReceiptData.sessionId === activeSessionId) {
+      setCloseConfirmOpen(false);
+      return;
+    }
     if (cart.length > 0) {
       setNotice("Send or clear items currently in the cart before closing this table.");
       setCloseConfirmOpen(false);
@@ -518,18 +482,50 @@ export default function POS({
 
     setClosingSession(true);
     try {
+      // Load the latest orders so the single final receipt includes every KOT in the session.
+      const latestOrders = await fetchSessionOrders(activeSessionId);
+      const completeBill = aggregateSessionBill(latestOrders);
+      const resolvedCustomerName =
+        customerName.trim() ||
+        latestOrders.find((o) => o.customer_name && o.customer_name !== "Guest")
+          ?.customer_name ||
+        "Guest";
+      const closedTableLabel = activeTableLabel;
+      const closedSessionId = activeSessionId;
+
       await closeSessionWithPayment({
-        sessionId: activeSessionId,
+        sessionId: closedSessionId,
         paymentMethod,
       });
+
+      const receipt = {
+        variant: "receipt",
+        sessionId: closedSessionId,
+        title: "Final Customer Receipt",
+        id: `Session #${shortSessionId(closedSessionId)}`,
+        tableLabel: closedTableLabel,
+        customerName: resolvedCustomerName,
+        createdAt: new Date().toLocaleString(),
+        orderCount: completeBill.orderCount,
+        items: completeBill.items,
+        subtotal: completeBill.subtotal,
+        discount: completeBill.discount,
+        tax: completeBill.tax,
+        total: completeBill.total,
+        paymentMethod,
+        paymentStatus: "paid",
+      };
+
       setCloseConfirmOpen(false);
       setSessionOrders([]);
       setSessionKotTickets([]);
-      setLastKotData(null);
+      setFinalReceiptPrinted(false);
+      setFinalReceiptData(receipt);
       resetTicket();
       setNotice(
-        `Session closed and payment completed for ${activeTableLabel}. Table is now available.`
+        `Session closed and payment completed for ${closedTableLabel}. Table is now available.`
       );
+      window.dispatchEvent(new Event(POS_EVENT));
       onSessionClosed?.();
     } catch (error) {
       console.error("Failed to close table session:", error);
@@ -976,46 +972,23 @@ export default function POS({
             >
               {orderType === "dine-in"
                 ? cart.length
-                  ? `Send Order & KOT, ${formatPKR(totals.total)}`
-                  : "Send Order & KOT"
+                  ? `Send to Kitchen, ${formatPKR(totals.total)}`
+                  : "Send to Kitchen"
                 : cart.length
                 ? `Checkout, ${formatPKR(totals.total)}`
                 : "Checkout"}
             </button>
 
-            {orderType === "dine-in" && activeSessionId && (
-              <div className="mt-2 space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={!lastKotData}
-                    onClick={() => printKotSnapshot(lastKotData)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    <Printer size={14} />
-                    {lastKotData ? `Reprint KOT #${lastKotData.kotNumber}` : "Reprint KOT"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={sessionLoading || sessionBill.items.length === 0}
-                    onClick={printFullSessionReceipt}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    <Receipt size={14} />
-                    Print Bill
-                  </button>
-                </div>
-
-                {sessionBill.items.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={closingSession}
-                    onClick={() => setCloseConfirmOpen(true)}
-                    className="w-full rounded-xl border border-emerald-300 bg-emerald-50 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
-                  >
-                    Complete Payment & Close Table ({formatPKR(sessionBill.total)})
-                  </button>
-                )}
+            {orderType === "dine-in" && activeSessionId && sessionBill.items.length > 0 && (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  disabled={closingSession || sessionLoading}
+                  onClick={() => setCloseConfirmOpen(true)}
+                  className="w-full rounded-xl border border-emerald-300 bg-emerald-50 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                >
+                  Complete Payment & Close Table ({formatPKR(sessionBill.total)})
+                </button>
               </div>
             )}
           </div>
@@ -1046,7 +1019,7 @@ export default function POS({
               {submitting
                 ? "Saving..."
                 : orderType === "dine-in"
-                ? "Send to Kitchen & KOT"
+                ? "Send to Kitchen"
                 : "Place order"}
             </button>
           </div>
@@ -1108,6 +1081,105 @@ export default function POS({
         <p className="mt-3 text-lg font-semibold tabular-nums text-slate-900">
           Total Due: {formatPKR(sessionBill.total)} ({paymentMethod})
         </p>
+      </Modal>
+
+      <Modal
+        open={Boolean(finalReceiptData)}
+        title="Final Customer Receipt"
+        onClose={() => {
+          setFinalReceiptData(null);
+          setFinalReceiptPrinted(false);
+        }}
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setFinalReceiptData(null);
+                setFinalReceiptPrinted(false);
+              }}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              disabled={finalReceiptPrinted}
+              onClick={handlePrintFinalReceipt}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#dc2626] px-4 py-2 text-sm font-semibold text-white hover:bg-[#b91c1c] disabled:opacity-50"
+            >
+              <Printer size={15} />
+              {finalReceiptPrinted ? "Final Receipt Printed" : "Print Final Receipt"}
+            </button>
+          </div>
+        }
+      >
+        {finalReceiptData && (
+          <div className="space-y-3 text-sm text-slate-700">
+            <div className="rounded-lg bg-slate-50 p-3">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Table</span>
+                <span className="font-semibold text-slate-900">
+                  {finalReceiptData.tableLabel}
+                </span>
+              </div>
+              <div className="mt-1 flex justify-between gap-2">
+                <span className="text-slate-500">Session</span>
+                <span className="font-medium text-slate-900">
+                  {finalReceiptData.id}
+                </span>
+              </div>
+              <div className="mt-1 flex justify-between gap-2">
+                <span className="text-slate-500">Customer</span>
+                <span>{finalReceiptData.customerName}</span>
+              </div>
+              <div className="mt-1 flex justify-between gap-2">
+                <span className="text-slate-500">Payment</span>
+                <span className="capitalize font-medium text-emerald-700">
+                  {finalReceiptData.paymentMethod} · {finalReceiptData.paymentStatus}
+                </span>
+              </div>
+            </div>
+
+            <ul className="max-h-48 space-y-1.5 overflow-y-auto border-y border-dashed border-slate-200 py-3">
+              {(finalReceiptData.items || []).map((item, idx) => (
+                <li key={`${item.id ?? idx}`} className="flex justify-between gap-3">
+                  <span>
+                    {item.qty}× {item.name}
+                    {item.option ? ` (${item.option})` : ""}
+                  </span>
+                  <span className="shrink-0 tabular-nums">
+                    {formatPKR(Number(item.qty || 0) * Number(item.price || 0))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-slate-600">
+                <span>Subtotal</span>
+                <span className="tabular-nums">{formatPKR(finalReceiptData.subtotal ?? 0)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Discount</span>
+                <span className="tabular-nums">{formatPKR(finalReceiptData.discount ?? 0)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Tax</span>
+                <span className="tabular-nums">{formatPKR(finalReceiptData.tax ?? 0)}</span>
+              </div>
+              <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
+                <span>Total</span>
+                <span className="tabular-nums">{formatPKR(finalReceiptData.total ?? 0)}</span>
+              </div>
+            </div>
+            <p className="text-center text-xs text-slate-500">
+              Complete Session Bill · {finalReceiptData.orderCount}{" "}
+              {finalReceiptData.orderCount === 1 ? "Order" : "Orders"}
+            </p>
+          </div>
+        )}
       </Modal>
 
       {printTicketData &&
@@ -1174,7 +1246,13 @@ export default function POS({
                     <span>Total</span>
                     <span>{formatPKR(printTicketData.total ?? 0)}</span>
                   </p>
-                  <p className="mt-3 text-center text-xs text-slate-500">
+                  {printTicketData.paymentMethod && (
+                    <p className="mt-3 text-center text-xs capitalize text-slate-600">
+                      Payment: {printTicketData.paymentMethod}
+                      {printTicketData.paymentStatus ? ` · ${printTicketData.paymentStatus}` : ""}
+                    </p>
+                  )}
+                  <p className="mt-1 text-center text-xs text-slate-500">
                     Complete Bill · {printTicketData.orderCount}{" "}
                     {printTicketData.orderCount === 1 ? "Order" : "Orders"}
                   </p>

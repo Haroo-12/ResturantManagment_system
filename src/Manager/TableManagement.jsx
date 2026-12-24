@@ -26,6 +26,7 @@ import {
   deleteFloor,
   deleteTable,
   fetchTableManagementData,
+  readCachedTableManagementData,
   startOrGetTableSession,
   updateFloor,
   updateTable,
@@ -76,10 +77,19 @@ export default function TableManagement({ onOpenTableOrder }) {
   // shape: { type: "floor" | "table", item, checking, canDelete, reason }
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
+    // Hydrate cached floors/tables/sessions immediately when offline or loading.
     if (!navigator.onLine) {
+      const cached = await readCachedTableManagementData();
+      setFloors(cached.floors);
+      setTables(cached.tables);
+      setActiveSessions(cached.activeSessions);
+      setSelectedFloorId((prev) => {
+        if (prev && cached.floors.some((f) => f.id === prev)) return prev;
+        return cached.floors[0]?.id || "";
+      });
       setLoading(false);
       if (!silent) {
-        setError("You are offline. Connect to the internet to manage floors and tables.");
+        setError("You are offline. Showing last saved floors and tables (read-only until online).");
       }
       return;
     }
@@ -98,6 +108,16 @@ export default function TableManagement({ onOpenTableOrder }) {
       });
     } catch (err) {
       console.error("Failed to load table management data:", err);
+      const cached = await readCachedTableManagementData();
+      if (cached.floors.length || cached.tables.length) {
+        setFloors(cached.floors);
+        setTables(cached.tables);
+        setActiveSessions(cached.activeSessions);
+        setSelectedFloorId((prev) => {
+          if (prev && cached.floors.some((f) => f.id === prev)) return prev;
+          return cached.floors[0]?.id || "";
+        });
+      }
       setError(
         err.message ||
           "Could not load floors and tables. Check Supabase permissions and RLS policies."

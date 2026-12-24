@@ -21,7 +21,9 @@ import useOrders, {
 import {
   aggregateSessionBill,
   createKotForUnprintedOrderItems,
+  fetchKotTicketsForOrders,
   fetchSessionOrders,
+  formatKotNumber,
 } from "../Logic/tableSessionOrders.js";
 
 const POS_ORDERS = "pos-orders";
@@ -52,6 +54,7 @@ export default function KitchenPrinting() {
   const [selectedId, setSelectedId] = useState("");
   const [mode, setMode] = useState("kot");
   const [printSnapshot, setPrintSnapshot] = useState(null);
+  const [kotByOrderId, setKotByOrderId] = useState(() => new Map());
   const [hiddenOrderKeys, setHiddenOrderKeys] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(HIDDEN_KITCHEN_ORDERS) || "[]");
@@ -102,6 +105,37 @@ export default function KitchenPrinting() {
     () => rows.map(toUiOrder),
     [rows]
   );
+
+  // Load existing KOT ticket snapshots for session-linked orders so Kitchen Printing
+  // displays exact KOT numbers (e.g. KOT #001) and ONLY each KOT's own items.
+  const loadKotTickets = useCallback(async (ordersList) => {
+    const orderIds = (ordersList || [])
+      .filter((o) => o.tableSessionId && o.dbId)
+      .map((o) => o.dbId);
+
+    if (!orderIds.length || !navigator.onLine) {
+      setKotByOrderId(new Map());
+      return;
+    }
+
+    try {
+      const tickets = await fetchKotTicketsForOrders(orderIds);
+      const map = new Map();
+      for (const ticket of tickets) {
+        map.set(String(ticket.order_id), ticket);
+      }
+      setKotByOrderId(map);
+    } catch (err) {
+      console.error("Could not load KOT tickets for Kitchen Printing:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      loadKotTickets(websiteOrders);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [websiteOrders, loadKotTickets]);
 
   const posOrders = useMemo(
     () =>
@@ -167,12 +201,36 @@ export default function KitchenPrinting() {
     });
 
     // Baqi Supabase orders (website + woh POS jinki local copy is device par nahi)
-    const remote = websiteOrders.filter(
-      (o) => !(o.source === "pos" && matchedDbIds.has(String(o.dbId)))
-    );
+    const remote = websiteOrders
+      .filter((o) => !(o.source === "pos" && matchedDbIds.has(String(o.dbId))))
+      .map((o) => {
+        const ticket = kotByOrderId.get(String(o.dbId));
+        if (!ticket) return o;
+
+        const itemById = new Map((o.items || []).map((item) => [String(item.id), item]));
+        const kotItems = (ticket.kot_ticket_items || [])
+          .map((ki) => {
+            const matched = itemById.get(String(ki.order_item_id));
+            if (!matched) return null;
+            return {
+              ...matched,
+              qty: Number(ki.quantity || matched.qty || 0),
+            };
+          })
+          .filter(Boolean);
+
+        return {
+          ...o,
+          kotNumber: ticket.kot_number,
+          kotCreatedAt: ticket.created_at
+            ? new Date(ticket.created_at).toLocaleString()
+            : o.createdAt,
+          kotItems: kotItems.length ? kotItems : o.items,
+        };
+      });
 
     return [...localList, ...remote];
-  }, [posOrders, websiteOrders, loading, error]);
+  }, [posOrders, websiteOrders, kotByOrderId, loading, error]);
 
   const printable = useMemo(
     () =>
@@ -242,6 +300,9 @@ export default function KitchenPrinting() {
           );
           snapshot.items = result.items;
           snapshot.kotNumber = result.kotTicket?.kot_number ?? null;
+          if (result.created) {
+            loadKotTickets(websiteOrders);
+          }
         } catch (err) {
           console.error("Failed to create/load KOT ticket:", err);
           window.alert(`Could not prepare KOT ticket: ${err.message}`);
@@ -482,9 +543,14 @@ export default function KitchenPrinting() {
                           <Package size={12} />
                           {itemCount} {itemCount === 1 ? "item" : "items"}
                         </span>
-                        {order.source === "pos" && order.type === "dine-in" && (
+                        {order.source === "pos" && order.type === "dine-in" && order.table && (
                           <span className="rounded-full bg-red-100 px-2 py-0.5 font-medium text-[#dc2626]">
-                            Table {order.table}
+                            {order.table}
+                          </span>
+                        )}
+                        {order.kotNumber && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                            KOT #{formatKotNumber(order.kotNumber)}
                           </span>
                         )}
                       </div>
@@ -592,8 +658,9 @@ export default function KitchenPrinting() {
 
 function TicketCard({ order, variant }) {
   const isKot = variant === "kot";
-  const items = order.items || [];
+  const items = isKot && order.kotItems ? order.kotItems : order.items || [];
   const hasTable = order.table && order.table !== "—";
+  const formattedKot = order.kotNumber ? formatKotNumber(order.kotNumber) : "";
 
   return (
     <article className="ticket-card rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-800 shadow-sm">
@@ -602,15 +669,21 @@ function TicketCard({ order, variant }) {
       </p>
 
       <h3 className="mt-1 text-center text-2xl font-bold text-slate-900">
-        {order.id}
+        {isKot && formattedKot ? `KOT #${formattedKot}` : order.id}
       </h3>
 
       <p className="mt-1 text-center text-sm font-bold text-slate-900">
         {sourceLabel(order.source)}
       </p>
 
+      {hasTable && (
+        <p className="mt-1 text-center text-sm font-bold text-slate-900">
+          {order.table}
+        </p>
+      )}
+
       <p className="mt-1 text-center text-xs text-slate-500">
-        {order.createdAt}
+        {isKot && order.kotCreatedAt ? order.kotCreatedAt : order.createdAt}
       </p>
 
       <div className="my-4 border-t border-dashed border-slate-300" />
@@ -619,8 +692,14 @@ function TicketCard({ order, variant }) {
         <p>
           <span className="text-slate-500">Type:</span>{" "}
           {order.type || "Delivery"}
-          {hasTable ? ` · Table ${order.table}` : ""}
         </p>
+
+        {hasTable && (
+          <p>
+            <span className="text-slate-500">Table:</span>{" "}
+            <span className="font-semibold text-slate-900">{order.table}</span>
+          </p>
+        )}
 
         <p>
           <span className="text-slate-500">Customer:</span>{" "}
@@ -698,7 +777,7 @@ function TicketCard({ order, variant }) {
         </>
       ) : (
         <p className="mt-5 text-center text-xs text-slate-500">
-          {order.kotNumber ? `KOT #${order.kotNumber}` : "KOT"} · Order ID {order.id}
+          {formattedKot ? `KOT #${formattedKot}` : "KOT"} · Order ID {order.id}
         </p>
       )}
     </article>
