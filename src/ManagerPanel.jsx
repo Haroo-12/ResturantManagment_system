@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   ClipboardList,
   LayoutDashboard,
+  LayoutGrid,
   Printer,
   ShoppingCart,
   Users,
@@ -12,6 +13,7 @@ import Topbar from "./AdminPagesComponents/Topbar";
 import Dashboard from "./Manager/Dashboard";
 import OrdersManagement from "./Manager/OrdersManagement";
 import POS from "./Manager/POS";
+import TableManagement from "./Manager/TableManagement";
 import KitchenPrinting from "./Manager/KitchenPrinting";
 import Customers from "./Manager/Customers";
 import DailyClosing from "./Manager/DailyClosing";
@@ -27,6 +29,7 @@ import {
 const navItems = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "orders", label: "Orders Management", icon: ClipboardList },
+  { id: "tables", label: "Table Management", icon: LayoutGrid },
   { id: "pos", label: "POS", icon: ShoppingCart },
   { id: "kitchen", label: "Kitchen Printing", icon: Printer },
   { id: "customers", label: "Customers", icon: Users },
@@ -39,6 +42,12 @@ export default function ManagerPanel() {
   const [orders, setOrders] = useState(() => cloneData(enrichedOrders));
   const [menu] = useState(() => cloneData(menuItems));
   const [people] = useState(() => cloneData(customers));
+  const [activeTableContext, setActiveTableContext] = useState(null);
+
+  const handleOpenTableOrder = (context) => {
+    setActiveTableContext(context);
+    setPage("pos");
+  };
 
   const titles = useMemo(
     () => Object.fromEntries(navItems.map((item) => [item.id, item.label])),
@@ -108,8 +117,18 @@ export default function ManagerPanel() {
           {page === "dashboard" ? (
             <Dashboard orders={orders} onViewOrder={() => setPage("orders")} onNavigate={setPage} />
           ) : null}
-          {page === "orders" ? <OrdersManagement orders={orders} onStatusChange={updateStatus} /> : null}
-          {page === "pos" ? <POS items={menu} orders={orders} onCheckout={checkout} /> : null}
+          {page === "orders" ? <OrdersManagement orders={orders} onStatusChange={updateStatus} onConfirmed={() => setPage("kitchen")} /> : null}
+          {page === "tables" ? <TableManagement onOpenTableOrder={handleOpenTableOrder} /> : null}
+          {page === "pos" ? (
+            <POS
+              items={menu}
+              orders={orders}
+              onCheckout={checkout}
+              tableContext={activeTableContext}
+              onOpenTableManagement={() => setPage("tables")}
+              onSessionClosed={() => setActiveTableContext(null)}
+            />
+          ) : null}
           {page === "kitchen" ? <KitchenPrinting orders={orders} /> : null}
           {page === "customers" ? <Customers customers={people} orders={orders} /> : null}
           {page === "closing" ? <DailyClosing /> : null}

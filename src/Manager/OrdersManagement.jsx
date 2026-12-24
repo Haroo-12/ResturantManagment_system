@@ -15,7 +15,7 @@ import { getOrdersForCurrentBusinessDay, getLastClosing } from "../Logic/dailyCl
 // "confirmed" ya "delivered" likho, ya null likho to auto-paid band.
 const AUTO_PAID_STATUS = "confirmed";
 
-export default function OrdersManagement() {
+export default function OrdersManagement({ onConfirmed }) {
   const {
     orders: rows,
     loading,
@@ -84,7 +84,7 @@ export default function OrdersManagement() {
 
   // Only show local POS orders that have NOT synced to Supabase.
   // Synced POS orders are removed from IndexedDB and already included in websiteOrders from Supabase.
-  // Open table bills saved before the last Day Close are hidden.
+  // Local orders created before the last Day Close are hidden.
   const unsyncedPosOrders = useMemo(
     () =>
       localOrders
@@ -93,7 +93,6 @@ export default function OrdersManagement() {
             !order.supabaseId &&
             !order.itemsSynced &&
             !(
-              order.billOpen === true &&
               lastClosedAt &&
               new Date(order.createdAt) <= new Date(lastClosedAt)
             )
@@ -164,6 +163,9 @@ export default function OrdersManagement() {
           : previous
       );
 
+      // Confirm save hone ke baad Kitchen Printing kholo.
+      if (nextStatus === "confirmed") onConfirmed?.();
+
       return;
     }
 
@@ -186,6 +188,8 @@ export default function OrdersManagement() {
             ? { ...previous, status: nextStatus, ...paidPatch }
             : previous
         );
+
+        if (nextStatus === "confirmed") onConfirmed?.();
       } catch (err) {
         console.error("Local POS status update failed:", err);
         setActionError("Could not save the local POS status.");

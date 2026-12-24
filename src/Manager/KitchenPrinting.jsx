@@ -18,6 +18,11 @@ import useOrders, {
   toUiOrder,
   ORDER_STATUS_OPTIONS,
 } from "../Logic/useOrders.js";
+import {
+  aggregateSessionBill,
+  createKotForUnprintedOrderItems,
+  fetchSessionOrders,
+} from "../Logic/tableSessionOrders.js";
 
 const POS_ORDERS = "pos-orders";
 const HIDDEN_KITCHEN_ORDERS = "hidden-kitchen-orders";
@@ -226,7 +231,43 @@ export default function KitchenPrinting() {
       items: (selected.items || []).map((item) => ({ ...item })),
     };
 
-    if (nextMode === "kot" && selected.source === "pos") {
+    // Session-linked Supabase orders: use kot_tickets / kot_ticket_items for KOT
+    // and aggregate ALL session orders for the complete Customer Receipt.
+    if (selected.tableSessionId && selected.dbId) {
+      if (nextMode === "kot") {
+        try {
+          const result = await createKotForUnprintedOrderItems(
+            selected.tableSessionId,
+            selected.dbId
+          );
+          snapshot.items = result.items;
+          snapshot.kotNumber = result.kotTicket?.kot_number ?? null;
+        } catch (err) {
+          console.error("Failed to create/load KOT ticket:", err);
+          window.alert(`Could not prepare KOT ticket: ${err.message}`);
+          return;
+        }
+      } else {
+        try {
+          const sessionOrders = await fetchSessionOrders(selected.tableSessionId);
+          const bill = aggregateSessionBill(sessionOrders);
+          snapshot = {
+            ...snapshot,
+            id: `Session #${String(selected.tableSessionId).slice(0, 8).toUpperCase()}`,
+            items: bill.items,
+            subtotal: bill.subtotal,
+            discount: bill.discount,
+            tax: bill.tax,
+            total: bill.total,
+            sessionOrderCount: bill.orderCount,
+          };
+        } catch (err) {
+          console.error("Failed to load full session receipt:", err);
+          window.alert(`Could not load full session bill: ${err.message}`);
+          return;
+        }
+      }
+    } else if (nextMode === "kot" && selected.source === "pos") {
       const newItems = snapshot.items
         .map((item) => ({
           ...item,
@@ -657,7 +698,7 @@ function TicketCard({ order, variant }) {
         </>
       ) : (
         <p className="mt-5 text-center text-xs text-slate-500">
-          KOT · Order ID {order.id}
+          {order.kotNumber ? `KOT #${order.kotNumber}` : "KOT"} · Order ID {order.id}
         </p>
       )}
     </article>

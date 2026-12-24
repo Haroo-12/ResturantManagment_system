@@ -218,6 +218,7 @@ export const toUiOrder = (row) => {
     paymentStatus:
       row.payment_status || (row.payment_method === "cod" ? "unpaid" : "pending"),
     type: toUiOrderType(row, isPosOrder),
+    tableSessionId: row.table_session_id || null,
     createdAt: row.created_at
       ? new Date(row.created_at).toLocaleString()
       : "",

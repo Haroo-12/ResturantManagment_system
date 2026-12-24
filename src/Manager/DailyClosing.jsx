@@ -5,6 +5,7 @@ import Modal from "../AdminPagesComponents/Modal";
 import { Wallet, ChevronLeft, ChevronRight, TrendingUp, Receipt } from "lucide-react";
 import { formatPKR } from "../Arrays/Mockdata";
 import useOrders from "../Logic/useOrders.js";
+import { supabase } from "../supabas.js";
 import {
   getCurrentBusinessDay,
   calculateClosingSummary,
@@ -23,9 +24,27 @@ const calculateTotalCost = (orders, costMap) =>
     .reduce((sum, item) => {
       const menuCost =
         item.menu_item_id != null ? costMap?.get(String(item.menu_item_id)) : undefined;
-      const cost = Number(item.cost_price ?? menuCost ?? item.cost ?? 0);
+      // Order mein cost 0 ya khali ho to menu ki cost lo
+      const cost = Number(item.cost_price) || Number(menuCost) || Number(item.cost) || 0;
       return sum + (cost || 0) * Number(item.qty || 0);
     }, 0);
+
+// Jis order item mein cost 0 ya khali ho, us mein menu ki cost bharo (ID se, warna naam se)
+const fillCosts = (orders, menu) => {
+  const clean = (name) => String(name || "").trim().toLowerCase();
+  return (orders || []).map((order) => ({
+    ...order,
+    order_items: (order.order_items || []).map((item) => {
+      const found =
+        menu.find((m) => String(m.id) === String(item.menu_item_id)) ||
+        menu.find((m) => clean(m.name) === clean(item.item_name));
+      return {
+        ...item,
+        cost_price: Number(item.cost_price) || Number(found?.cost) || item.cost_price,
+      };
+    }),
+  }));
+};
 
 export default function DailyClosing() {
   const { orders: rows, refresh } = useOrders();
@@ -40,6 +59,7 @@ export default function DailyClosing() {
   const [selectedClosingId, setSelectedClosingId] = useState(null);
   const [viewMode, setViewMode] = useState("current"); // "current" | "history"
   const [menuCosts, setMenuCosts] = useState(null);
+  const [menu, setMenu] = useState([]);
   const firstRun = useRef(true);
 
   const closed = !!dayInfo?.closed;
@@ -77,6 +97,13 @@ export default function DailyClosing() {
     getMenuCosts()
       .then(setMenuCosts)
       .catch(() => setMenuCosts(new Map()));
+    supabase
+      .from("menu_items")
+      .select("id,name,cost")
+      .then(({ data, error }) => {
+        if (error) console.error("Error loading menu costs:", error);
+        setMenu(data || []);
+      });
   }, []);
 
   // Naye orders aayen to numbers update hon (typed form data na mitay)
@@ -106,7 +133,7 @@ export default function DailyClosing() {
       };
     }
 
-    const s = calculateClosingSummary(dayInfo?.orders || [], menuCosts);
+    const s = calculateClosingSummary(fillCosts(dayInfo?.orders, menu), menuCosts);
     return {
       cash: s.cashSales,
       card: s.cardSales,
@@ -119,10 +146,13 @@ export default function DailyClosing() {
       cancelled: s.cancelledOrders,
       expectedCash: s.cashSales - Number(expenses || 0),
     };
-  }, [dayInfo, viewMode, selectedClosing, closed, expenses, menuCosts]);
+  }, [dayInfo, viewMode, selectedClosing, closed, expenses, menuCosts, menu]);
 
-  // Aaj (current business day) ki total cost
-  const totalCost = calculateTotalCost(dayInfo?.orders, menuCosts);
+  // Aaj ki cost items se; purane (closed) din ki cost = Sales - Profit
+  const totalCost =
+    viewMode === "history"
+      ? Math.max(0, (live.sales || 0) - (live.profit || 0))
+      : calculateTotalCost(fillCosts(dayInfo?.orders, menu), menuCosts);
 
   const difference = Number(actualCash || 0) - live.expectedCash;
 
@@ -140,7 +170,7 @@ export default function DailyClosing() {
         return;
       }
 
-      const summary = calculateClosingSummary(info.orders, menuCosts);
+      const summary = calculateClosingSummary(fillCosts(info.orders, menu), menuCosts);
       await createDailyClosing(summary, expenses, actualCash, note, "Manager");
 
       setConfirmOpen(false);
@@ -255,9 +285,7 @@ export default function DailyClosing() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatsCard title="Business day sales" value={formatPKR(live.sales || 0)} icon={Wallet} />
-        {viewMode === "current" && (
-          <StatsCard title="Total Cost" value={formatPKR(totalCost)} icon={Receipt} />
-        )}
+        <StatsCard title="Total Cost" value={formatPKR(totalCost)} icon={Receipt} />
         <StatsCard title="Gross Profit" value={formatPKR(live.profit || 0)} icon={TrendingUp} tone="emerald" />
       </div>
 
