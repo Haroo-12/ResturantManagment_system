@@ -97,6 +97,7 @@ export default function POS({
   tableContext = null,
   onOpenTableManagement,
   onSessionClosed,
+  onKotSent,
 }) {
   const [menu, setMenu] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -331,22 +332,35 @@ export default function POS({
     [sessionOrders]
   );
 
-  const triggerPrint = (payload) => {
-    setPrintTicketData(payload);
-    window.setTimeout(() => {
-      try {
-        window.print();
-      } catch (err) {
-        console.error("Print dialog failed:", err);
-        setNotice("Print failed. You can retry printing the final receipt.");
-      }
-    }, 150);
-  };
+  useEffect(() => {
+    if (!printTicketData) return;
+
+    let innerRaf = 0;
+    let timeoutId = 0;
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        timeoutId = window.setTimeout(() => {
+          try {
+            window.print();
+          } catch (err) {
+            console.error("Print dialog failed:", err);
+            setNotice("Print failed. You can retry printing the final receipt.");
+          }
+        }, 50);
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(outerRaf);
+      window.cancelAnimationFrame(innerRaf);
+      window.clearTimeout(timeoutId);
+    };
+  }, [printTicketData]);
 
   const handlePrintFinalReceipt = () => {
     if (!finalReceiptData || finalReceiptPrinted) return;
     setFinalReceiptPrinted(true);
-    triggerPrint(finalReceiptData);
+    setPrintTicketData(finalReceiptData);
   };
 
   // Dine-in with active session -> creates a NEW order + sequential KOT (ONLY new items).
@@ -392,6 +406,7 @@ export default function POS({
           setNotice(
             `KOT #${kotLabel} saved and sent to Kitchen Printing for ${activeTableLabel} (Order #${result.order.id}).`
           );
+          onKotSent?.(result.order.id);
         }
       } catch (error) {
         console.error("Failed to submit dine-in order and KOT:", error);
@@ -564,17 +579,22 @@ export default function POS({
             background: #fff !important;
             overflow: visible !important;
           }
-          body > *:not(.pos-print-ticket) {
+          body > *:not(.print-ticket):not(.pos-print-ticket) {
             display: none !important;
           }
+          .print-ticket,
           .pos-print-ticket {
             display: block !important;
+            visibility: visible !important;
             position: static !important;
             width: 72mm !important;
             margin: 0 auto !important;
             padding: 2mm 0 !important;
           }
+          .ticket-card,
           .pos-ticket-card {
+            display: block !important;
+            visibility: visible !important;
             border: 0 !important;
             border-radius: 0 !important;
             box-shadow: none !important;
@@ -1184,8 +1204,8 @@ export default function POS({
 
       {printTicketData &&
         createPortal(
-          <div className="pos-print-ticket hidden">
-            <article className="pos-ticket-card rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-800 shadow-sm">
+          <div className="print-ticket pos-print-ticket hidden">
+            <article className="ticket-card pos-ticket-card rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-800 shadow-sm">
               <p className="text-center text-xs font-semibold uppercase tracking-widest text-[#dc2626]">
                 {printTicketData.title}
               </p>

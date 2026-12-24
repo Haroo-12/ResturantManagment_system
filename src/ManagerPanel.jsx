@@ -54,6 +54,7 @@ export default function ManagerPanel() {
   const [menu] = useState(() => cloneData(menuItems));
   const [people] = useState(() => cloneData(customers));
   const [activeTableContext, setActiveTableContext] = useState(readActiveTableContext);
+  const [kitchenSelectedOrderId, setKitchenSelectedOrderId] = useState("");
 
   const handleOpenTableOrder = (context) => {
     setActiveTableContext(context);
@@ -152,9 +153,18 @@ export default function ManagerPanel() {
               tableContext={activeTableContext}
               onOpenTableManagement={() => setPage("tables")}
               onSessionClosed={handleSessionClosed}
+              onKotSent={(orderId) => {
+                setKitchenSelectedOrderId(orderId ? `#${orderId}` : "");
+                setPage("kitchen");
+              }}
             />
           ) : null}
-          {page === "kitchen" ? <KitchenPrinting orders={orders} /> : null}
+          {page === "kitchen" ? (
+            <KitchenPrinting
+              orders={orders}
+              initialSelectedOrderId={kitchenSelectedOrderId}
+            />
+          ) : null}
           {page === "customers" ? <Customers customers={people} orders={orders} /> : null}
           {page === "closing" ? <DailyClosing /> : null}
         </main>

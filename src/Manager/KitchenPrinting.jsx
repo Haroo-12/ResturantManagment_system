@@ -38,7 +38,7 @@ const sourceLabel = (source) =>
 const selectClass =
   "h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none transition focus:border-[#dc2626] focus:ring-2 focus:ring-red-100";
 
-export default function KitchenPrinting() {
+export default function KitchenPrinting({ initialSelectedOrderId = "" }) {
   const {
     orders: rows,
     loading,
@@ -51,7 +51,7 @@ export default function KitchenPrinting() {
   const [localOrders, setLocalOrders] = useState([]);
   const [status, setStatus] = useState("confirmed");
   const [source, setSource] = useState("all");
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(initialSelectedOrderId || "");
   const [mode, setMode] = useState("kot");
   const [printSnapshot, setPrintSnapshot] = useState(null);
   const [kotByOrderId, setKotByOrderId] = useState(() => new Map());
