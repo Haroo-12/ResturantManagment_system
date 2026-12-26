@@ -181,7 +181,7 @@ export default function OrdersManagement({ onConfirmed }) {
       );
 
       // Confirm save hone ke baad Kitchen Printing kholo.
-      if (nextStatus === "confirmed") onConfirmed?.();
+      if (nextStatus === "confirmed") onConfirmed?.(order.id);
 
       return;
     }
@@ -206,7 +206,7 @@ export default function OrdersManagement({ onConfirmed }) {
             : previous
         );
 
-        if (nextStatus === "confirmed") onConfirmed?.();
+        if (nextStatus === "confirmed") onConfirmed?.(order.id);
       } catch (err) {
         console.error("Local POS status update failed:", err);
         setActionError("Could not save the local POS status.");

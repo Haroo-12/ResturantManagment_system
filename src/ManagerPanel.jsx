@@ -143,7 +143,16 @@ export default function ManagerPanel() {
           {page === "dashboard" ? (
             <Dashboard orders={orders} onViewOrder={() => setPage("orders")} onNavigate={setPage} />
           ) : null}
-          {page === "orders" ? <OrdersManagement orders={orders} onStatusChange={updateStatus} onConfirmed={() => setPage("kitchen")} /> : null}
+          {page === "orders" ? (
+            <OrdersManagement
+              orders={orders}
+              onStatusChange={updateStatus}
+              onConfirmed={(orderId) => {
+                setKitchenSelectedOrderId(orderId || "");
+                setPage("kitchen");
+              }}
+            />
+          ) : null}
           {page === "tables" ? <TableManagement onOpenTableOrder={handleOpenTableOrder} /> : null}
           {page === "pos" ? (
             <POS
