@@ -7,36 +7,44 @@ import OrdersTable from "../AdminPagesComponents/OrdersTable";
 import { formatPKR } from "../Arrays/Mockdata";
 import useOrders, { toUiOrder } from "../Logic/useOrders.js";
 import OrderDetailsModal from "../AdminPagesComponents/OrderDetailsModal.jsx";
-import { getOrdersForCurrentBusinessDay } from "../Logic/dailyClosing.js";
+import { getLastClosing } from "../Logic/dailyClosing.js";
 
 export default function Dashboard() {
   // Orders seedha Supabase se (naya order aate hi numbers khud badal jate hain)
-  const { orders: rows, loading, refresh } = useOrders();
-  const orders = useMemo(() => rows.map(toUiOrder), [rows]);
+  const { orders: rows, loading } = useOrders();
   const [selected, setSelected] = useState(null);
-  const [currentBusinessDayOrders, setCurrentBusinessDayOrders] = useState([]);
+  const [lastClosedAt, setLastClosedAt] = useState(null);
+  const [closingLoaded, setClosingLoaded] = useState(false);
 
-  // Load current business day orders (after last closing)
+  // Load the last closing timestamp once so live realtime rows from useOrders()
+  // stay scoped to the current business day without missing newly arrived orders.
   useEffect(() => {
-    const loadCurrentBusinessDayOrders = async () => {
+    let active = true;
+
+    const loadLastClosing = async () => {
       try {
-        const businessOrders = await getOrdersForCurrentBusinessDay();
-        setCurrentBusinessDayOrders(businessOrders);
+        const last = await getLastClosing();
+        if (!active) return;
+        setLastClosedAt(last?.closed_at || null);
+        setClosingLoaded(true);
       } catch (err) {
-        console.error("Error loading current business day orders:", err);
+        console.error("Error loading last closing timestamp:", err);
       }
     };
 
-    loadCurrentBusinessDayOrders();
+    loadLastClosing();
 
-    // Reload when orders are refreshed
-    const handleRefresh = () => {
-      loadCurrentBusinessDayOrders();
+    return () => {
+      active = false;
     };
+  }, []);
 
-    window.addEventListener('orders-refresh', handleRefresh);
-    return () => window.removeEventListener('orders-refresh', handleRefresh);
-  }, [refresh]);
+  const currentBusinessDayOrders = useMemo(() => {
+    if (!closingLoaded) return [];
+    if (!lastClosedAt) return rows;
+    const cutoff = new Date(lastClosedAt).getTime();
+    return rows.filter((row) => new Date(row.created_at).getTime() > cutoff);
+  }, [rows, lastClosedAt, closingLoaded]);
 
   // Convert current business day orders to UI format for display
   const currentBusinessDayUiOrders = useMemo(() => currentBusinessDayOrders.map(toUiOrder), [currentBusinessDayOrders]);
@@ -50,7 +58,7 @@ export default function Dashboard() {
     0
   );
 
-  if (loading) {
+  if (loading || !closingLoaded) {
     return <p className="py-16 text-center text-sm text-slate-500">Loading dashboard...</p>;
   }
 

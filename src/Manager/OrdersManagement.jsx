@@ -9,7 +9,7 @@ import useOrders, {
 } from "../Logic/useOrders.js";
 import { get, update } from "idb-keyval";
 import { POS_ORDERS, POS_EVENT, startAutoSync } from "../Logic/posSync.js";
-import { getOrdersForCurrentBusinessDay, getLastClosing } from "../Logic/dailyClosing.js";
+import { getLastClosing } from "../Logic/dailyClosing.js";
 
 // Is status par order automatically "paid" ho jata hai.
 // "confirmed" ya "delivered" likho, ya null likho to auto-paid band.
@@ -32,28 +32,38 @@ export default function OrdersManagement({ onConfirmed }) {
   );
 
   const [localOrders, setLocalOrders] = useState([]);
-  const [currentBusinessDayOrders, setCurrentBusinessDayOrders] = useState([]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [source, setSource] = useState("all");
   const [selected, setSelected] = useState(null);
   const [actionError, setActionError] = useState("");
   const [lastClosedAt, setLastClosedAt] = useState(null);
+  const [closingLoaded, setClosingLoaded] = useState(false);
 
-  // Load current business day orders (after last closing)
+  // Load the last closing timestamp once so live realtime rows from useOrders()
+  // stay scoped to the current business day without dropping newly arrived orders.
   useEffect(() => {
-    const loadCurrentBusinessDayOrders = async () => {
+    let active = true;
+
+    const loadLastClosing = async () => {
       try {
         const last = await getLastClosing();
+        if (!active) return;
         setLastClosedAt(last?.closed_at || null);
-        const businessOrders = await getOrdersForCurrentBusinessDay(last);
-        setCurrentBusinessDayOrders(businessOrders);
+        setClosingLoaded(true);
       } catch (err) {
-        console.error("Error loading current business day orders:", err);
+        console.error("Error loading last closing timestamp:", err);
+        if (active) {
+          setActionError("Could not load current business day cutoff.");
+        }
       }
     };
 
-    loadCurrentBusinessDayOrders();
+    loadLastClosing();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const loadLocalOrders = useCallback(async () => {
@@ -119,11 +129,18 @@ export default function OrdersManagement({ onConfirmed }) {
     [localOrders, lastClosedAt]
   );
 
-  // Filter website orders to show only current business day orders
+  // Filter live Supabase orders to show only current business day orders
+  // (created after the last closing timestamp).
   const currentBusinessDayWebsiteOrders = useMemo(() => {
-    const currentBusinessDayIds = new Set(currentBusinessDayOrders.map(o => o.id));
-    return websiteOrders.filter(order => currentBusinessDayIds.has(order.dbId));
-  }, [websiteOrders, currentBusinessDayOrders]);
+    if (!closingLoaded) return [];
+    const cutoff = lastClosedAt ? new Date(lastClosedAt).getTime() : null;
+    const allowedIds = new Set(
+      rows
+        .filter((row) => cutoff === null || new Date(row.created_at).getTime() > cutoff)
+        .map((row) => row.id)
+    );
+    return websiteOrders.filter((order) => allowedIds.has(order.dbId));
+  }, [rows, websiteOrders, lastClosedAt, closingLoaded]);
 
   const orders = useMemo(
     () => [...unsyncedPosOrders, ...currentBusinessDayWebsiteOrders],
@@ -260,7 +277,7 @@ export default function OrdersManagement({ onConfirmed }) {
     });
   }, [orders, query, status, source]);
 
-  if (loading) {
+  if (loading || !closingLoaded) {
     return (
       <p className="py-16 text-center text-sm text-slate-500">
         Loading orders...
