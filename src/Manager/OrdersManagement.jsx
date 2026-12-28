@@ -14,6 +14,7 @@ import { getLastClosing } from "../Logic/dailyClosing.js";
 // Is status par order automatically "paid" ho jata hai.
 // "confirmed" ya "delivered" likho, ya null likho to auto-paid band.
 const AUTO_PAID_STATUS = "confirmed";
+const PAGE_SIZE = 10;
 
 export default function OrdersManagement({ onConfirmed }) {
   const {
@@ -39,6 +40,7 @@ export default function OrdersManagement({ onConfirmed }) {
   const [actionError, setActionError] = useState("");
   const [lastClosedAt, setLastClosedAt] = useState(null);
   const [closingLoaded, setClosingLoaded] = useState(false);
+  const [page, setPage] = useState(1);
 
   // Load the last closing timestamp once so live realtime rows from useOrders()
   // stay scoped to the current business day without dropping newly arrived orders.
@@ -277,6 +279,13 @@ export default function OrdersManagement({ onConfirmed }) {
     });
   }, [orders, query, status, source]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(Math.max(1, page), totalPages);
+  const paginatedOrders = useMemo(
+    () => filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [filtered, currentPage]
+  );
+
   if (loading || !closingLoaded) {
     return (
       <p className="py-16 text-center text-sm text-slate-500">
@@ -306,7 +315,10 @@ export default function OrdersManagement({ onConfirmed }) {
           />
           <input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
             placeholder="Search orders"
             className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#dc2626]"
           />
@@ -314,7 +326,10 @@ export default function OrdersManagement({ onConfirmed }) {
 
         <select
           value={source}
-          onChange={(event) => setSource(event.target.value)}
+          onChange={(event) => {
+            setSource(event.target.value);
+            setPage(1);
+          }}
           className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"
         >
           <option value="all">All sources</option>
@@ -324,7 +339,10 @@ export default function OrdersManagement({ onConfirmed }) {
 
         <select
           value={status}
-          onChange={(event) => setStatus(event.target.value)}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setPage(1);
+          }}
           className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"
         >
           <option value="all">All statuses</option>
@@ -337,7 +355,7 @@ export default function OrdersManagement({ onConfirmed }) {
       </div>
 
       <OrdersTable
-        orders={filtered}
+        orders={paginatedOrders}
         onView={setSelected}
         onStatusChange={onStatusChange}
         onPaymentChange={onPaymentChange}
@@ -345,6 +363,30 @@ export default function OrdersManagement({ onConfirmed }) {
         emptyMessage="No orders match this search."
         highlightPending
       />
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
+        <p>
+          Page {currentPage} of {totalPages}
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            disabled={currentPage >= totalPages}
+            onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      </div>
 
       <OrderDetailsModal
         order={selected}
