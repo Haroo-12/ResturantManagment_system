@@ -126,7 +126,7 @@ export default function ManagerPanel() {
   };
 
   return (
-<div className="min-h-screen bg-[var(--color-box)] text-slate-900 lg:pl-[20%]">
+<div className="min-h-screen bg-[var(--color-box)] text-slate-900 lg:pl-60">
       <Sidebar
         title="Manager Panel"
         items={navItems}
@@ -142,7 +142,7 @@ export default function ManagerPanel() {
           userName={managerProfile.name}
           role={managerProfile.role}
         />
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+        <main className="mx-auto w-full w-full flex-1 p-4 sm:p-6">
           {page === "dashboard" ? (
             <Dashboard orders={orders} onViewOrder={() => setPage("orders")} onNavigate={setPage} />
           ) : null}

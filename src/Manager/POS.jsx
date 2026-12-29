@@ -747,7 +747,7 @@ export default function POS({
         </div>
 
         {/* Bill */}
-        <aside className="rounded-2xl border border-slate-200 bg-white p-4 xl:sticky xl:top-4 xl:col-span-2 xl:self-start">
+        <aside className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 xl:sticky xl:top-[84px] xl:col-span-2 xl:max-h-[calc(100dvh-100px)] xl:self-start xl:overflow-y-auto">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-slate-900">
               Current bill
@@ -880,7 +880,7 @@ export default function POS({
             </div>
           )}
 
-          <div className="mt-4 max-h-64 space-y-2 overflow-y-auto xl:max-h-[34vh]">
+          <div className="mt-4 max-h-64 min-h-0 flex-1 space-y-2 overflow-y-auto xl:max-h-none">
             {cart.length === 0 ? (
               <div className="flex flex-col items-center rounded-lg bg-slate-50 px-3 py-8 text-center">
                 <ShoppingCart size={26} className="text-slate-300" />
@@ -947,7 +947,7 @@ export default function POS({
             )}
           </div>
 
-          <div className="mt-4 border-t border-slate-200 pt-3">
+          <div className="sticky bottom-0 mt-4 shrink-0 border-t border-slate-200 bg-white pb-1 pt-3">
             <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between text-slate-600">
                 <dt>Subtotal</dt>

@@ -23,7 +23,7 @@ export default function Sidebar({
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-72 max-w-[85vw] flex-col overflow-x-hidden border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 ease-out lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-[20%] lg:max-w-none lg:translate-x-0 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-72 max-w-[85vw] flex-col overflow-x-hidden border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 ease-out lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:w-60 lg:max-w-none lg:translate-x-0 lg:shadow-none ${
           open ? "translate-x-0" : "-translate-x-full pointer-events-none lg:pointer-events-auto"
         }`}
       >
