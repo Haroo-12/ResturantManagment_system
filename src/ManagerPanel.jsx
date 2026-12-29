@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { Bell, X } from "lucide-react";
+import useNewOrderAlert from "./Logic/newOrderAlert.js";
 import {
   ClipboardList,
   LayoutDashboard,
@@ -55,6 +57,7 @@ export default function ManagerPanel() {
   const [people] = useState(() => cloneData(customers));
   const [activeTableContext, setActiveTableContext] = useState(readActiveTableContext);
   const [kitchenSelectedOrderId, setKitchenSelectedOrderId] = useState("");
+  const { alerts: newOrderAlerts, dismiss: dismissAlert } = useNewOrderAlert();
 
   const handleOpenTableOrder = (context) => {
     setActiveTableContext(context);
@@ -178,6 +181,41 @@ export default function ManagerPanel() {
           {page === "closing" ? <DailyClosing /> : null}
         </main>
       </div>
+      {/* Website se naya order aye to yahan khabar aati hai */}
+      {newOrderAlerts.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-[9999] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2">
+          {newOrderAlerts.map((alert) => (
+            <div
+              key={alert.id}
+              className="flex items-start gap-3 rounded-2xl bg-[#dc2626] p-4 text-white shadow-2xl"
+              role="alert"
+            >
+              <Bell className="mt-0.5 shrink-0 animate-bounce" size={22} />
+              <button
+                type="button"
+                className="min-w-0 flex-1 text-left"
+                onClick={() => {
+                  setPage("orders");
+                  dismissAlert(alert.id);
+                }}
+              >
+                <p className="font-bold">New website order #{alert.id}!</p>
+                <p className="text-sm text-white/85">
+                  {alert.name} · Rs. {alert.total} — tap to open Orders
+                </p>
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={() => dismissAlert(alert.id)}
+                className="shrink-0 rounded-full p-1 hover:bg-white/20"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

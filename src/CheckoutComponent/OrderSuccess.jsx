@@ -1,19 +1,7 @@
-import { useEffect, useRef } from "react";
 import { Check } from "lucide-react";
-
-const REDIRECT_DELAY = 3000; // 3 second, yahan se badal sakte ho
 
 // Order hone ke baad checkout page ke upar popup
 const OrderSuccess = ({ order, onDone }) => {
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
-
-  // Kuch der baad khud home par bhej do
-  useEffect(() => {
-    const timer = setTimeout(() => doneRef.current(), REDIRECT_DELAY);
-    return () => clearTimeout(timer);
-  }, []);
-
   return (
     <div
       className="fixed inset-0 z-[9999] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
@@ -41,7 +29,18 @@ const OrderSuccess = ({ order, onDone }) => {
           </span>
         </p>
 
-        <p className="mt-5 text-sm text-gray-400">Redirecting to home...</p>
+        <p className="mt-3 text-sm text-gray-400">
+          Please keep your order number. We will call you to confirm.
+        </p>
+
+        <button
+          type="button"
+          onClick={onDone}
+          className="mt-6 w-full rounded-full py-3 text-sm font-bold text-white"
+          style={{ background: "var(--gradient-primary)" }}
+        >
+          Done
+        </button>
       </div>
     </div>
   );

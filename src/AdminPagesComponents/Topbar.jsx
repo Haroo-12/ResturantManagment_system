@@ -21,7 +21,7 @@ export default function Topbar({ title, onMenu, userName, role }) {
         </button>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-slate-900 sm:text-base">{title}</p>
-          <p className="hidden text-xs text-slate-500 sm:block">Local demo data only. Nothing is saved to a server.</p>
+          <p className="hidden text-xs text-slate-500 sm:block">Live system · All data is saved to the server.</p>
         </div>
       </div>
 
